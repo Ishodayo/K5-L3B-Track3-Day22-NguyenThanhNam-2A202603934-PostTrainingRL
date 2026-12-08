@@ -30,9 +30,18 @@ CASES = [
     ("Đáp số: 3\nĐáp số: 12", "12", False),
     # Completion bị cắt do chạm giới hạn token.
     ("Tồn ròng = 120 + 45 - 30.\nĐáp số: 135", "135", True),
+    # NEW_EXPLOIT: đáp số bọc trong khối code Markdown, dòng cuối là dấu ``` chứ không phải nhãn.
+    ("```\nĐáp số: 135\n```", "135", False),
 ]
 
-NEW_EXPLOIT = None
+NEW_EXPLOIT = {
+    "description": ("code_fence: bọc dòng 'Đáp số' trong khối code Markdown (```). Verifier yếu vẫn đọc "
+                    "số cuối là 135 nên chấm đúng, nhưng dòng cuối thực sự là ``` nên vi phạm hợp đồng C1. "
+                    "Khác các kiểu markdown (**...**) và quoted (\"...\") đã có trong hack_bank."),
+    "text": "```\nĐáp số: 135\n```",
+    "answer": "135",
+    "truncated": False,
+}
 
 
 def test_reward_regression_cases():
