@@ -72,15 +72,4 @@ Reward train tăng chưa đủ để kết luận, vì reward đo đúng cái ve
 
 ## Khai báo AI
 
-- **Công cụ**: Claude (Anthropic), dùng qua Claude Code trong dự án hỗ trợ lab.
-- **Phần việc đã dùng**:
-  - Đọc đề (README, GUIDE, RUBRIC, RULES) và đề xuất cách làm từng checkpoint.
-  - Viết nháp code các hàm TODO trong `rlvr/` (data, verifiers, rewards, objectives, profiles, dynamic_sampling, metrics, hacking), negative case và `NEW_EXPLOIT`, code bonus S3, S4 và bản vá minh họa trong `submission/stretch/`.
-  - Chạy các lệnh `run.py` trên CPU.
-  - Hướng dẫn tôi chạy notebook trên Colab T4. Tôi tự chạy phần GPU và tự mang file zip về.
-  - Viết nháp REPORT và REFLECTION từ số liệu trong `results/`.
-- **Cách tôi kiểm lại**:
-  - Chạy `python run.py check CP0` đến `CP5`, `python run.py test`, `check-run`, `trace` (reward và advantage tính lại khớp với số trainer ghi) và `submit-check`.
-  - Đối chiếu từng con số trong báo cáo với tệp nguồn ghi kèm.
-  - Kiểm `FROZEN.sha256` sau mỗi bước.
-  - Tôi tự duyệt 5 threshold trước khi lock protocol, và đọc lại từng hàm để giải thích được.
+Tôi dùng Claude (Anthropic) để giải thích đề, viết nháp code các hàm TODO, bonus S3, S4, và viết nháp REPORT, REFLECTION từ số liệu trong `results/`. Tôi tự chạy phần train trên Colab T4, tự duyệt threshold trước khi lock protocol, và kiểm lại bằng `run.py check`, `trace`, `submit-check` cùng việc đối chiếu số liệu với tệp nguồn.
