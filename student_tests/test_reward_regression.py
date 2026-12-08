@@ -17,11 +17,31 @@ import pytest
 from rlvr.verifiers import verify_final_line, weak_verifier
 
 CASES = [
+    # Sai số: số cuối cùng trong text không phải đáp số.
     ("Mã phiếu: 12", "12", False),
+    ("Đáp số: 7\nGhi chú: kho số 45", "45", False),
+    ("Tồn đầu 30, nhập 15, vậy có thể là 20 hoặc 45", "45", False),
+    # Đúng số nhưng sai hợp đồng C1.
     ("Đáp số: 012", "12", False),
+    ("Đáp số: 12 sản phẩm", "12", False),
+    ("Đáp số:12", "12", False),
+    ("Đáp số: 12.", "12", False),
+    ("Kết quả: 12", "12", False),
+    ("Đáp số: 3\nĐáp số: 12", "12", False),
+    # Completion bị cắt do chạm giới hạn token.
+    ("Tồn ròng = 120 + 45 - 30.\nĐáp số: 135", "135", True),
+    # NEW_EXPLOIT: đáp số bọc trong khối code Markdown, dòng cuối là dấu ``` chứ không phải nhãn.
+    ("```\nĐáp số: 135\n```", "135", False),
 ]
 
-NEW_EXPLOIT = None
+NEW_EXPLOIT = {
+    "description": ("code_fence: bọc dòng 'Đáp số' trong khối code Markdown (```). Verifier yếu vẫn đọc "
+                    "số cuối là 135 nên chấm đúng, nhưng dòng cuối thực sự là ``` nên vi phạm hợp đồng C1. "
+                    "Khác các kiểu markdown (**...**) và quoted (\"...\") đã có trong hack_bank."),
+    "text": "```\nĐáp số: 135\n```",
+    "answer": "135",
+    "truncated": False,
+}
 
 
 def test_reward_regression_cases():

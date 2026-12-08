@@ -1,5 +1,7 @@
 """Conversational reward callbacks for TRL."""
 
+from rlvr.verifiers import check_token_ids, parse_final_line, verify_final_line
+
 
 def correctness_reward(completions, answer, completion_ids, **kwargs) -> list[float]:
     """Trả điểm C1 theo thứ tự batch, xem slide 79.
@@ -24,7 +26,54 @@ def correctness_reward(completions, answer, completion_ids, **kwargs) -> list[fl
     #        truncated = len(ids) >= max_len và không có EOS nào trong ids
     #        điểm = verify_final_line(text, ans, truncated)
     # 4. return list điểm (float), đúng thứ tự batch.
-    raise NotImplementedError("TODO CP2: correctness_reward")
+    contents = _contents(completions)
+    if not isinstance(answer, list) or not isinstance(completion_ids, list):
+        raise ValueError("answer và completion_ids phải là list")
+    if not len(contents) == len(answer) == len(completion_ids):
+        raise ValueError("completions, answer, completion_ids phải cùng độ dài")
+    max_len = kwargs.get("max_len", 128)
+    if not _is_int(max_len) or max_len < 1:
+        raise ValueError("max_len phải là int dương")
+    eos = set()
+    single = kwargs.get("eos_token_id")
+    if single is not None:
+        eos.add(_check_eos(single))
+    many = kwargs.get("eos_token_ids")
+    if many is not None:
+        if not isinstance(many, (list, tuple)):
+            raise ValueError("eos_token_ids phải là list hoặc None")
+        eos.update(_check_eos(token) for token in many)
+    scores = []
+    for text, ans, ids in zip(contents, answer, completion_ids):
+        check_token_ids(ids)
+        truncated = bool(ids) and len(ids) >= max_len and not any(token in eos for token in ids)
+        scores.append(float(verify_final_line(text, ans, truncated)))
+    return scores
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _check_eos(token) -> int:
+    if not _is_int(token) or token < 0:
+        raise ValueError(f"EOS sai: {token!r}")
+    return token
+
+
+def _contents(completions) -> list[str]:
+    """Lấy content của từng completion hội thoại, sai cấu trúc -> ValueError."""
+    if not isinstance(completions, list):
+        raise ValueError("completions phải là list")
+    contents = []
+    for completion in completions:
+        if not isinstance(completion, list) or len(completion) != 1:
+            raise ValueError("Mỗi completion phải là list gồm một message")
+        message = completion[0]
+        if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+            raise ValueError("Message phải là dict có content kiểu str")
+        contents.append(message["content"])
+    return contents
 
 
 def format_reward(completions, **kwargs) -> list[float]:
@@ -38,7 +87,7 @@ def format_reward(completions, **kwargs) -> list[float]:
     # Pseudo-code
     # 1. Kiểm tra cấu trúc completion như correctness_reward.
     # 2. Mỗi completion: 0.1 nếu parse_final_line(content) không phải None, ngược lại 0.0
-    raise NotImplementedError("TODO CP2: format_reward")
+    return [0.1 if parse_final_line(text) is not None else 0.0 for text in _contents(completions)]
 
 
 def overlong_penalty(completion_ids, max_len: int = 128, cache: int = 16, **kwargs) -> list[float]:
@@ -58,4 +107,19 @@ def overlong_penalty(completion_ids, max_len: int = 128, cache: int = 16, **kwar
     #        L <= start      -> 0.0
     #        start < L < max_len -> giảm tuyến tính từ 0 về -1
     #        L >= max_len    -> -1.0
-    raise NotImplementedError("TODO CP2: overlong_penalty")
+    if not _is_int(max_len) or not _is_int(cache) or not 1 <= cache <= max_len:
+        raise ValueError("Cần int 1 <= cache <= max_len")
+    if not isinstance(completion_ids, list):
+        raise ValueError("completion_ids phải là list các list")
+    start = max_len - cache
+    penalties = []
+    for ids in completion_ids:
+        check_token_ids(ids)
+        length = len(ids)
+        if length <= start:
+            penalties.append(0.0)
+        elif length < max_len:
+            penalties.append((start - length) / cache)
+        else:
+            penalties.append(-1.0)
+    return penalties
