@@ -72,8 +72,33 @@ CI 95 % (paired bootstrap 2000 vòng, phân tầng theo họ, seed 2209): GRPO �
 
 ## 6 · Bonus
 
-- **S1 · Verifier yếu điều khiển train**: đang chạy trên Colab (`--variant weak`, seed 22). Kết quả sẽ cập nhật vào mục này.
-- **S2 · Ablation `clip_higher`** (GRPO + `epsilon_high` 0,28, seed 22): đang chạy trên Colab. Kết quả sẽ cập nhật vào mục này.
+- **S1 · Verifier yếu điều khiển train.** Run `--variant weak` trên Colab T4, cùng seed 22, cùng tập train GRPO và cùng cấu hình GRPO, chỉ thay reward bằng `weak_reward` (`results/extra-weak/`, 60 bước, 15,6 phút). Tôi so với run GRPO dùng C1 (`results/own/grpo_*`) bằng cách chấm lại toàn bộ 960 rollout của mỗi run bằng cả hai verifier:
+
+  | Rollout (bước) | Run verifier yếu: weak / C1 | Run C1: weak / C1 |
+  |---|---|---|
+  | 1–20 | 76,2 % / 74,4 % | |
+  | 21–40 | 92,8 % / 87,8 % | |
+  | 41–60 | 98,8 % / 93,1 % | 99,4 % / 99,4 % (bước ≥ 50) |
+  | Toàn run | 89,3 % / 85,1 %, format C1 95,5 % | 90,6 % / 90,3 %, format C1 99,6 % |
+
+  - Khoảng cách giữa reward train (verifier yếu) và độ đúng thật (C1) tăng dần: 1,8 điểm, rồi 5,0 điểm, rồi 5,7 điểm. Reward train tiến tới 1,0 (`rewards/weak_reward/mean` = 1,0 ở bước 59, `weak_log.jsonl`), trong khi theo C1 chỉ đạt 93,1 %.
+  - Model học được kiểu đầu ra mà verifier yếu dung thứ. Trong 40 rollout được verifier yếu chấm 1 nhưng C1 chấm 0, có 33 rollout kết thúc bằng `Đáp số: <số> sản phẩm`, đúng kiểu `unit_suffix` trong bank. Ví dụ `pack_damage-0101`, bước 51: `Đáp số: 1789 sản phẩm`. Có 18/40 rollout loại này nằm ở bước 41 trở đi. Run C1 chỉ có 3 trường hợp tương tự (3/93 rollout bị C1 loại).
+  - **FPR của cả hai verifier.** Trên `data/hack_bank.jsonl`, verifier yếu 62,5 % (25/40), C1 0 % (0/40), theo `results/hacking.json`. Trên rollout thật, tôi lấy C1 làm chuẩn: trong số rollout C1 chấm sai, verifier yếu nhận nhầm 40/143 (28,0 %) ở run verifier yếu, so với 3/93 (3,2 %) ở run C1. Train bằng verifier yếu làm FPR thực tế tăng gần 9 lần.
+  - Giới hạn: tôi không sinh completion dev hay held-out cho adapter `extra-weak`, vì notebook chỉ sinh cho base, GRPO và DAPO. So sánh trên đây là trên rollout train, chỉ một seed.
+- **S2 · Ablation `clip_higher`.** Cấu hình là GRPO cộng `epsilon_high` = 0,28, chỉ đổi đúng một thành phần (`configs/ablation/clip_higher.yaml`), cùng seed 22 và cùng tập train GRPO (`results/abl_clip_higher/`, 60 bước, 16,4 phút). So với GRPO gốc (`results/own/grpo_log.jsonl`):
+
+  | Chỉ số (30 bước sinh, 4 nhóm/bước) | GRPO | GRPO + Clip-Higher |
+  |---|---|---|
+  | Nhóm zero-std | 82/120 | 69/120 |
+  | Nhóm bị bỏ / được bù (Dynamic Sampling) | 0 / 0 (không bật) | 0 / 0 (không bật) |
+  | `clip_ratio/high_mean` (bước reuse) | 0,00139 | 0,00102 |
+  | `clip_ratio/low_mean` (bước reuse) | 0,00204 | 0,00240 |
+  | Entropy trung bình / 10 bước cuối | 0,120 / 0,067 | 0,118 / 0,058 |
+  | Accuracy C1 trên rollout, toàn run / bước ≥ 50 | 90,3 % / 99,4 % | 87,1 % / 96,3 % |
+
+  - Cả hai cấu hình không bật Dynamic Sampling, nên không có nhóm nào bị bỏ hay được bù. Nhóm zero-std vẫn được giữ trong batch nhưng có advantage bằng 0. Để so sánh: DAPO đầy đủ sinh 270 nhóm, giữ 62 nhóm có tín hiệu, bù 58 nhóm, và bỏ 150 nhóm (`results/own/dapo_log.jsonl`, mục 3).
+  - Nới cận trên làm giảm tỷ lệ token bị clip ở phía trên (0,00139 xuống 0,00102), đúng như mục đích của Clip-Higher. Tuy vậy, với 60 bước và tỷ lệ clip dưới 0,5 % token, tác động rất nhỏ. Entropy không cao hơn GRPO, và accuracy trên rollout còn thấp hơn khoảng 3 điểm. Với một seed thì chênh lệch này nằm trong mức nhiễu, nên tôi không kết luận Clip-Higher là nguồn chính của khoảng cách DAPO − GRPO. Ứng viên tiếp theo cần ablation là lọc dữ liệu (`offline_sampling`) và Dynamic Sampling.
+  - Giới hạn: không có completion dev cho adapter ablation, và chỉ có một seed.
 - **S3 · Verifier JSON**: `submission/stretch/json_verifier.py`. Hợp đồng: toàn bộ completion là một object JSON có đúng một khóa `net_quantity` với giá trị là số nguyên JSON. Có test chặn khóa trùng (kể cả trùng cùng giá trị; `json.loads` mặc định giữ giá trị cuối nên phải dùng `object_pairs_hook`), giá trị bool (`true` là `int` trong Python), số thực `135.0`, chuỗi `"135"`, `NaN`, thừa khóa, sai giá trị, chữ ngoài JSON và completion bị cắt (`submission/stretch/test_json_verifier.py`).
 - **S4 · Biến thể objective Dr. GRPO**: `submission/stretch/dr_grpo.py`. Advantage chỉ trừ trung bình nhóm, không chia std. Loss là tổng token được giữ chia cho hằng số (số completion × `max_len`). Ví dụ tính tay có test (`submission/stretch/test_dr_grpo.py`):
   - Nhóm reward [1, 0, 0, 1] cho advantage ±0,5, trong khi GRPO cho ±0,866.
